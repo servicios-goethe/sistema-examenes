@@ -1,0 +1,116 @@
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model Usuario {
+  id            String          @id @default(uuid())
+  email         String          @unique
+  nombre        String?
+  rol           Rol             @default(ALUMNO)
+  intentos      IntentoExamen[]
+}
+
+enum Rol {
+  ALUMNO
+  PROFESOR
+}
+
+model Examen {
+  id            String          @id @default(uuid())
+  titulo        String
+  activo        Boolean         @default(false)
+  fechaCierre   DateTime?       
+  tiempoMinutos Int
+  casos         Caso[]
+  intentos      IntentoExamen[]
+}
+
+model Caso {
+  id            String     @id @default(uuid())
+  examenId      String
+  examen        Examen     @relation(fields: [examenId], references: [id])
+  titulo        String
+  contexto      String     @db.Text
+  preguntas     Pregunta[]
+}
+
+model Pregunta {
+  id            String      @id @default(uuid())
+  casoId        String
+  caso          Caso        @relation(fields: [casoId], references: [id])
+  texto         String
+  puntosMax     Int         @default(10)
+  respuestas    Respuesta[]
+}
+
+model IntentoExamen {
+  id               String          @id @default(uuid())
+  usuarioId        String
+  usuario          Usuario         @relation(fields: [usuarioId], references: [id])
+  examenId         String
+  examen           Examen          @relation(fields: [examenId], references: [id])
+  
+  horaInicio       DateTime        @default(now())
+  horaFin          DateTime?
+  advertencias     Int             @default(0)
+  estado           EstadoExamen    @default(EN_CURSO)
+  pdfPath          String?         // Ruta al PDF firmado en Supabase Storage
+  pdfHash          String?         // Hash SHA-256 para verificación de alteración
+  
+  respuestas       Respuesta[]
+  eventosAuditoria EventoIntento[]
+}
+
+enum EstadoExamen {
+  EN_CURSO
+  ENTREGADO
+  CERRADO_POR_FALTA
+  CERRADO_POR_TIEMPO
+}
+
+model Respuesta {
+  id             String        @id @default(uuid())
+  intentoId      String
+  intento        IntentoExamen @relation(fields: [intentoId], references: [id])
+  preguntaId     String
+  pregunta       Pregunta      @relation(fields: [preguntaId], references: [id])
+  textoRespuesta String        @db.Text
+  puntajeDado    Int?
+  retroalimentacion IAFeedback?
+}
+
+model IAFeedback {
+  id            String    @id @default(uuid())
+  respuestaId   String    @unique
+  respuesta     Respuesta @relation(fields: [respuestaId], references: [id])
+  comentarios   String    @db.Text
+  puntajeEstimado Int
+}
+
+model EventoIntento {
+  id        String        @id @default(uuid())
+  intentoId String
+  intento   IntentoExamen @relation(fields: [intentoId], references: [id])
+  tipo      TipoEvento
+  timestamp DateTime      @default(now())
+  detalles  String?       @db.Text
+}
+
+enum TipoEvento {
+  INICIO
+  AUTOGUARDADO_OK
+  PERDIDA_FOCO_STRIKE_1
+  PERDIDA_FOCO_STRIKE_2
+  CONEXION_PERDIDA
+  CONEXION_RESTABLECIDA
+  ENTREGA_VOLUNTARIA
+  ENTREGA_FORZADA_TIEMPO
+  ENTREGA_FORZADA_FOCO
+  PDF_GENERADO
+}
